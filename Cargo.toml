@@ -1,0 +1,40 @@
+[package]
+name = "daikin-menubar-remote"
+version = "0.1.0"
+edition = "2021"
+description = "Unofficial menu-bar / system-tray remote for Daikin air conditioners with a BRP072A42 Wi-Fi adapter"
+license = "MIT"
+publish = false
+
+[dependencies]
+eframe = "0.38"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tokio = { version = "1", features = ["net", "time", "rt", "rt-multi-thread", "macros"] }
+percent-encoding = "2"
+keyring = { version = "3", features = ["apple-native", "windows-native"] }
+dirs = "6"
+sys-locale = "0.3"
+image = { version = "0.25", default-features = false, features = ["png"] }
+raw-window-handle = "0.6"
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+tray-icon = "0.21"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSGeometry"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSResponder", "NSScreen", "NSView", "NSWindow"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.60", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+codegen-units = 1

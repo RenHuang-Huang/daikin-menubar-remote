@@ -1,0 +1,80 @@
+# Builds the macOS app and the Windows executable.
+#   - Every push to main: binaries are attached to the workflow run (Actions → run → Artifacts).
+#   - A tag like v0.1.0: they are also published as a GitHub release.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
+      - name: Bundle Daikin Menubar Remote.app
+        run: |
+          set -euo pipefail
+          APP="Daikin Menubar Remote.app"
+          VERSION=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p "dist/$APP/Contents/MacOS" "dist/$APP/Contents/Resources"
+          lipo -create -output "dist/$APP/Contents/MacOS/daikin-menubar-remote" \
+            target/aarch64-apple-darwin/release/daikin-menubar-remote \
+            target/x86_64-apple-darwin/release/daikin-menubar-remote
+          sed "s/__VERSION__/$VERSION/g" packaging/macos/Info.plist > "dist/$APP/Contents/Info.plist"
+          cp assets/icon.icns "dist/$APP/Contents/Resources/icon.icns"
+          codesign --force --deep --sign - "dist/$APP"   # ad-hoc signature (not notarized)
+          cd dist
+          ditto -c -k --keepParent "$APP" DaikinMenubarRemote-macos.zip
+          for i in 1 2 3; do
+            hdiutil create -volname "Daikin Menubar Remote" -srcfolder "$APP" -ov -format UDZO DaikinMenubarRemote-macos.dmg && break
+            sleep 5
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: |
+            dist/DaikinMenubarRemote-macos.zip
+            dist/DaikinMenubarRemote-macos.dmg
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+      - run: cargo build --release
+      - run: Copy-Item target/release/daikin-menubar-remote.exe DaikinMenubarRemote-windows-x64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: DaikinMenubarRemote-windows-x64.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
