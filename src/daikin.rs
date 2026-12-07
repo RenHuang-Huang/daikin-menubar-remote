@@ -595,14 +595,16 @@ mod tests {
             async move { request(&c, Route::Local(host), path, &[], 2000).await }
         };
         assert_eq!(req("example.com", "/x").await.unwrap_err(), "bad_host");
-        assert_eq!(req("127.0.0.1:1", "/x").await.unwrap_err(), "unreachable");
+        // Windows waits out a refused local connection, so it may report a timeout.
+        assert!(matches!(req("127.0.0.1:1", "/x").await.unwrap_err().as_str(), "unreachable" | "timeout"));
 
         let host = mock();
         assert!(request(&c, Route::Local(&host), "/nope", &[], 2000).await.unwrap_err().contains("PARAM NG"));
 
         // LAN unreachable and no cloud credentials: the LAN error is reported
         let offline = Target { host: "127.0.0.1:1".into(), cloud: None, force_cloud: false, cloud_lost: false };
-        assert_eq!(status(&c, &offline).await.unwrap_err(), "unreachable");
+        // Windows waits out a refused local connection, so it may report a timeout.
+        assert!(matches!(status(&c, &offline).await.unwrap_err().as_str(), "unreachable" | "timeout"));
         assert_eq!(set_control(&c, &offline, "cloud", &changes(&[])).await.unwrap_err(), "no_cloud");
 
         // Set up for the cloud but the stored password is unreadable: ask to sign in again
